@@ -175,7 +175,9 @@ La implementación incluida es Whisper tiny en el navegador (`docs/media-flow.md
 2. En el lobby reenvía `room.peek`; en la llamada reenvía `join` con
    `resume: <self>` y `resumeToken: <el recibido en welcome>`.
 3. Si el puente conserva la sesión (y el token coincide) responde `welcome
-   {resumed: true}` y el cliente mantiene sus conexiones WebRTC; si no, admite
+   {resumed: true}` y el cliente mantiene sus conexiones WebRTC (si tenía una
+   `publish.offer` sin respuesta, la envía de nuevo: la oferta o su
+   `publish.answer` se perdieron con el socket caído); si no, admite
    al cliente como invitado nuevo (`resumed: false`, otro `self` y otro
    `resumeToken`) y el cliente recrea las conexiones y vuelve a publicar.
 4. **Medios caídos** (`publish` en estado `failed`): el cliente hace ICE
