@@ -314,6 +314,35 @@ describe('WebRtcCallSession — resilience', () => {
     expect(h.call.snapshot.state).toBe('connected');
   });
 
+  it('offers again after a resume when the publish answer was lost with the old socket', async () => {
+    const h = await joined();
+    expect(h.peers.publish.offers).toEqual(['offer-1']);
+    // The socket drops before publish.answer arrives: it went out on the dead socket.
+    h.conn().drop();
+    await h.clock.advance(100);
+    await h.receive({ ...WELCOME, resumed: true } as ServerMessage);
+    expect(h.peers.created).toHaveLength(2);
+    expect(h.conn().ofType('publish.offer')).toEqual([
+      { type: 'publish.offer', sdp: 'offer-2', sources: { '0': 'camera', '1': 'microphone' } },
+    ]);
+
+    // Negotiation goes on as usual: the answer completes it and later tracks are offered.
+    await h.receive({ type: 'publish.answer', sdp: 'a2' });
+    expect(h.peers.publish.acceptedAnswers).toEqual(['a2']);
+    await h.call.startScreenShare();
+    expect(h.peers.publish.offers).toEqual(['offer-1', 'offer-2', 'offer-3']);
+  });
+
+  it('does not offer again after a resume when the publish negotiation had finished', async () => {
+    const h = await joined();
+    await h.receive({ type: 'publish.answer', sdp: 'a1' });
+    h.conn().drop();
+    await h.clock.advance(100);
+    await h.receive({ ...WELCOME, resumed: true } as ServerMessage);
+    expect(h.conn().ofType('publish.offer')).toEqual([]);
+    expect(h.peers.publish.offers).toEqual(['offer-1']);
+  });
+
   it('waits for the host, then repeats join with the admission token', async () => {
     const h = await setup();
     const admitted = h.call.join();

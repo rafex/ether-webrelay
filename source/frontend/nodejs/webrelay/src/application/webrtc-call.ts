@@ -305,6 +305,7 @@ export class WebRtcCallSession implements CallController {
     this.iceServers = message.iceServers;
     this.captions = message.captions === true;
     if (!message.resumed || !this.publishPc) await this.setupPeers();
+    else if (this.negotiating) await this.offerAgain();
     this.setState('connected');
     this.startStats();
     this.deps.client.send({ type: 'self.update', ...this.self });
@@ -372,6 +373,17 @@ export class WebRtcCallSession implements CallController {
     this.negotiating = true;
     const sdp = await this.publishPc.createOffer(options);
     this.deps.client.send({ type: 'publish.offer', sdp, sources: this.publishedSources() });
+  }
+
+  /**
+   * After a resume, an offer still waiting for its answer will never get one: the offer or the
+   * `publish.answer` went with the dropped socket. Offer again, or every later negotiation (new
+   * tracks, ICE restart) would wait for that answer forever.
+   */
+  private async offerAgain(): Promise<void> {
+    this.negotiating = false;
+    this.renegotiate = false;
+    await this.negotiate();
   }
 
   private publishedSources(): Record<string, MediaSource> {
